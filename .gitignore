@@ -1,0 +1,21 @@
+# ---- Real configuration (contains your API token, SSH user and cluster addresses) ----
+# Only *.example.json is tracked. Never commit a real config.
+config.json
+config.*.json
+!*.example.json
+
+# ---- Node ----
+node_modules/
+npm-debug.log*
+package-lock.json
+
+# ---- Logs / runtime ----
+*.log
+
+# ---- tooling scratch ----
+.playwright-mcp/
+
+# ---- OS cruft ----
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,34 @@
+{
+  "_doc": "Relay machine only. Copy to config.relay.json. See README.md#two-machine-relay-setup-optional",
+
+  "role": "relay",
+  "port": 8722,
+  "openBrowser": true,
+
+  "apiToken": "MUST_BE_IDENTICAL_TO_THE_TOKEN_IN_THE_CLIENT_config.json",
+
+  "peerName": "laptop",
+  "peerApiBase": "",
+
+  "pollIntervalMs": 5000,
+  "routeRecheckMs": 30000,
+  "sshConnectTimeout": 10,
+  "sshHardTimeoutMs": 30000,
+  "bannerTimeoutMs": 4000,
+
+  "sshUser": "your-cluster-username",
+  "nodePort": 22,
+
+  "forward": { "listenPort": 8822, "target": "10.0.0.10", "targetPort": 22 },
+
+  "routes": {
+    "direct": { "probeHost": "10.0.0.10", "probePort": 22, "jump": "cluster-master" },
+    "relay": { "probeHost": "100.100.100.100", "probePort": 22, "jump": "relay-jump" }
+  },
+
+  "nodes": [
+    { "name": "node1", "ip": "192.168.10.1", "gpuModel": "V100-32GB", "gpuCount": 8 },
+    { "name": "node2", "ip": "192.168.10.2", "gpuModel": "V100-32GB", "gpuCount": 8 },
+    { "name": "node3", "ip": "192.168.10.3", "gpuModel": "A100-40GB", "gpuCount": 4 }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "name": "gpu-cluster-dashboard",
+  "version": "1.0.0",
+  "description": "Zero-dependency web dashboard for multi-node NVIDIA GPU clusters. Agentless: reads every node over a single persistent SSH pipe through your jump host.",
+  "keywords": [
+    "gpu",
+    "nvidia",
+    "nvidia-smi",
+    "cluster",
+    "monitoring",
+    "dashboard",
+    "ssh",
+    "agentless",
+    "hpc",
+    "slurm-alternative",
+    "tailscale",
+    "zero-dependency"
+  ],
+  "homepage": "https://github.com/zj-yzj/gpu-cluster-dashboard#readme",
+  "bugs": "https://github.com/zj-yzj/gpu-cluster-dashboard/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zj-yzj/gpu-cluster-dashboard.git"
+  },
+  "license": "MIT",
+  "main": "agent.js",
+  "scripts": {
+    "start": "node agent.js",
+    "demo": "node agent.js --demo",
+    "relay": "node agent.js config.relay.json"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {},
+  "files": [
+    "agent.js",
+    "collect.sh",
+    "public/",
+    "config.example.json",
+    "config.relay.example.json"
+  ]
+}
