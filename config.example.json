@@ -11,13 +11,15 @@
   "peerApiBase": "",
 
   "pollIntervalMs": 5000,
-  "routeRecheckMs": 30000,
   "sshConnectTimeout": 10,
   "sshHardTimeoutMs": 30000,
   "bannerTimeoutMs": 4000,
 
   "sshUser": "your-cluster-username",
   "nodePort": 22,
+
+  "shareableFreeMB": 8192,
+  "shareableMaxUtil": 40,
 
   "forward": { "listenPort": 8822, "target": "10.0.0.10", "targetPort": 22 },
 

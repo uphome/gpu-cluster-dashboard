@@ -62,7 +62,9 @@ function loadConfig() {
 const { config, file: configFile } = loadConfig();
 
 // Demo mode is a local preview: never expose it on all interfaces.
-if (DEMO) { config.role = 'client'; config.peerApiBase = ''; }
+// sshUser doubles as "who am I", so point it at a user that exists in the fake
+// data — otherwise the own-jobs highlight has nothing to highlight.
+if (DEMO) { config.role = 'client'; config.peerApiBase = ''; config.sshUser = 'alice'; }
 
 const collectScript = DEMO ? '' : fs.readFileSync(path.join(ROOT, 'collect.sh'), 'utf8').replace(/\r\n/g, '\n');
 
@@ -363,12 +365,14 @@ function initDemo() {
     0: [ // first node: busy, one stalled job, two free cards
       { base: 92, user: 'alice', task: 'train_gpt · wikitext', kind: 'compute', dur: 7400, mem: 0.78, full: 'python -m src.train --model gpt2-large --dataset wikitext-103 --bs 8' },
       { base: 78, user: 'alice', task: 'train_gpt · wikitext', kind: 'compute', dur: 7400, mem: 0.74, full: 'python -m src.train --model gpt2-large --dataset wikitext-103 --bs 8' },
-      { base: 55, user: 'bob', task: 'vLLM · Qwen2.5-7B', kind: 'service', dur: 271000, mem: 0.88, full: 'python -m vllm.entrypoints.openai.api_server --served-model-name Qwen2.5-7B --port 8000' },
+      // "me" as a small co-tenant behind a much larger allocation: the case a
+      // top-user-only occupant row silently hides.
+      { base: 55, user: 'bob', task: 'vLLM · Qwen2.5-7B', kind: 'service', dur: 271000, mem: 0.88, co: [{ user: 'alice', mem: 1430 }, { user: 'carol', mem: 880 }], full: 'python -m vllm.entrypoints.openai.api_server --served-model-name Qwen2.5-7B --port 8000' },
       { base: 0, user: 'dave', task: 'finetune_lora', kind: 'compute', dur: 19800, mem: 0.56, full: 'python -m peft.finetune --dataset alpaca --lora_r 16' }, // stalls
       { idle: true },
       { base: 45, user: 'carol', task: 'eval_mmlu', kind: 'compute', dur: 1560, mem: 0.31, full: 'python -m lm_eval --tasks mmlu --model hf --batch_size 4' },
       { idle: true },
-      { base: 99, user: 'erin', task: 'diffusion_sweep', kind: 'compute', dur: 3300, mem: 0.92, extraUsers: 1, full: 'python -m sweep.run --config configs/sd_xl.yaml' },
+      { base: 99, user: 'erin', task: 'diffusion_sweep', kind: 'compute', dur: 3300, mem: 0.92, co: [{ user: 'frank', mem: 2048 }], full: 'python -m sweep.run --config configs/sd_xl.yaml' },
     ],
     1: [ // second node: mostly free
       { idle: true }, { idle: true }, { idle: true },
@@ -431,7 +435,9 @@ function demoTick() {
         users: st.idle ? [] : [{ user: st.user, mem: Math.round(st.memTotal * st.mem) }],
         stalled: !st.idle && st.base === 0,
       };
-      if (st.extraUsers) g.users.push({ user: 'frank', mem: 2048 });
+      // co-tenants, then order by VRAM exactly like the real parser does
+      if (!st.idle && st.co) for (const cu of st.co) g.users.push({ user: cu.user, mem: cu.mem });
+      if (g.users.length > 1) g.users.sort((a, b) => b.mem - a.mem);
       if (!st.idle) g.top = { user: st.user, dur: st.dur + demoFrame * 5, task: st.task, kind: st.kind, full: st.full };
       gpus.push(g);
       i++;
@@ -581,6 +587,16 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/cluster') return json(res, {
       role: config.role,
       demo: DEMO,
+      // Who "I" am on the cluster, so the UI can pin and highlight my own jobs.
+      // On a shared cluster the first question is "which cards am I on?", and
+      // sorting occupants purely by VRAM buries a small job behind a big one.
+      me: config.sshUser || '',
+      // A card that is occupied but has plenty of VRAM free and little compute
+      // running is genuinely usable. Binary idle/busy hides that entirely.
+      thresholds: {
+        shareableFreeMB: config.shareableFreeMB != null ? config.shareableFreeMB : 8192,
+        shareableMaxUtil: config.shareableMaxUtil != null ? config.shareableMaxUtil : 40,
+      },
       nodeList: config.nodes.map((n) => ({ name: n.name, gpuModel: n.gpuModel || '', gpuCount: n.gpuCount || 0 })),
       route: cache.route ? { key: cache.route.key, label: cache.route.label || null } : null,
       links: cache.links,

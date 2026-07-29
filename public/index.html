@@ -56,20 +56,25 @@
 
   /* ---------- main ---------- */
   .main{display:flex;flex-direction:column;min-width:0;height:100vh}
-  .topbar{display:flex;align-items:center;gap:16px;padding:16px 22px 12px;flex:none}
+  /* The summary line carries more now, so let the whole actions block drop to a
+     second row when space runs out — otherwise each button breaks its own label
+     across two lines, which looks broken. */
+  .topbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:16px 22px 12px;flex:none}
   .title h1{font-size:19px;font-weight:700;letter-spacing:-.02em}
-  .title .meta{font-size:12.5px;color:var(--text-2);margin-top:3px}
+  .title .meta{font-size:12.5px;color:var(--text-2);margin-top:3px;white-space:nowrap}
   .title .meta b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
   .title .meta .free{color:var(--green);font-weight:700}
-  .actions{margin-left:auto;display:flex;align-items:center;gap:8px}
-  .badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:6px 11px;border-radius:20px;border:1px solid var(--border);background:var(--surface);color:var(--text-2)}
+  .title .meta .share{color:#0B7285;font-weight:700}
+  .title .meta .mine{color:var(--accent);font-weight:700}
+  .actions{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:6px 11px;border-radius:20px;border:1px solid var(--border);background:var(--surface);color:var(--text-2);white-space:nowrap}
   .badge .dot{width:7px;height:7px;border-radius:50%;background:var(--gray)}
   .badge.route{color:var(--accent);border-color:#E0D8FF;background:var(--accent-soft)}
   .badge.ok .dot{background:var(--green)}
   .badge.warn{color:var(--red);border-color:#F6D4D6;background:var(--red-soft)}
   .badge.warn .dot{background:var(--red)}
   .badge.demo{color:var(--amber);border-color:#F3DDB4;background:var(--amber-soft);letter-spacing:.05em;font-size:10.5px;font-weight:800}
-  .btn{display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:12.5px;font-weight:600;color:var(--text-2);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:7px 12px;cursor:pointer}
+  .btn{display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:12.5px;font-weight:600;color:var(--text-2);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:7px 12px;cursor:pointer;white-space:nowrap}
   .btn:hover{background:var(--surface-2);color:var(--text)}
   .btn.on{color:var(--accent);border-color:#E0D8FF;background:var(--accent-soft)}
   .btn .ico{width:15px;height:15px}
@@ -98,6 +103,7 @@
   .col-head .stat{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:12px;color:var(--text-2);font-variant-numeric:tabular-nums}
   .col-head .stat b{color:var(--text);font-weight:600}
   .col-head .stat .free{color:var(--green);font-weight:700}
+  .col-head .stat .share{color:#0B7285;font-weight:700}
   .gpu-list{display:flex;flex-direction:column;gap:8px;overflow-y:auto;padding:2px 2px 40px;min-height:0}
   .gpu-list::-webkit-scrollbar{width:8px}
   .gpu-list::-webkit-scrollbar-thumb{background:#DEDEE8;border-radius:8px;border:2px solid var(--bg)}
@@ -111,6 +117,7 @@
   .gpu .gid{font-family:var(--mono);font-weight:700;font-size:13px;letter-spacing:.02em}
   .gpu .pill{margin-left:auto;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px}
   .gpu .pill.free{color:var(--green);background:var(--green-soft)}
+  .gpu .pill.share{color:#0B7285;background:#DFF3F7}
   .gpu .pill.hot{color:var(--red);background:var(--red-soft)}
   .gpu .util{display:flex;align-items:baseline;gap:6px;margin:6px 0 2px}
   .gpu .util .num{font-family:var(--mono);font-size:21px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
@@ -122,11 +129,25 @@
   .gpu .spark svg{width:100%;height:100%;display:block}
   .gpu .memrow{display:flex;justify-content:space-between;align-items:baseline;margin:8px 0 3px;font-size:11.5px;color:var(--text-2)}
   .gpu .memrow .mv{font-family:var(--mono);font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
-  .gpu .who{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--text-2);min-height:18px}
+  /* Free VRAM is the number that answers "can I use this card", so it leads;
+     used/total is demoted to context. */
+  .gpu .memrow .mv .big{font-size:13px}
+  .gpu .memrow .mv .dim{color:var(--text-3);font-weight:500}
+  /* Occupants wrap instead of collapsing into "+N": on a shared cluster you
+     need to see whether YOU are on a card, and you are often not the largest
+     memory holder on it. */
+  .gpu .who{display:flex;flex-wrap:wrap;align-items:center;gap:5px 9px;margin-top:8px;font-size:12px;color:var(--text-2);min-height:18px}
+  .gpu .who .u{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:100%}
   .gpu .who .ava{width:18px;height:18px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:10px;font-weight:700;flex:none;text-transform:uppercase}
   .gpu .who .uname{font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .gpu .who .u.me .ava{background:var(--accent);color:#fff}
+  .gpu .who .u.me .uname{color:var(--accent);font-weight:700}
+  .gpu .who .metag{font-size:9.5px;font-weight:800;letter-spacing:.03em;color:#fff;background:var(--accent);border-radius:4px;padding:1px 4px;flex:none}
   .gpu .who .more{color:var(--text-3);font-size:11px}
   .gpu .who .idle-txt{color:var(--green);font-weight:600}
+  /* a card that has me on it gets a subtle accent rail */
+  .gpu.mine{border-color:#CFC4FF}
+  .gpu.mine::after{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:3px;background:var(--accent)}
   .gpu .task{display:flex;align-items:center;gap:7px;margin-top:6px;font-size:11px;font-family:var(--mono);color:var(--text-3);white-space:nowrap;overflow:hidden}
   .gpu .task .tk{overflow:hidden;text-overflow:ellipsis;min-width:0}
   /* \00A0 (nbsp) rather than a plain space: a space directly after a CSS hex
@@ -183,9 +204,17 @@
         <span data-i18n="nav.local"></span>
       </button>
       <div class="lbl" data-i18n="nav.status"></div>
-      <button data-view="cluster" id="nav-free" style="cursor:default">
+      <button data-view="cluster" id="nav-empty" style="cursor:default">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>
-        <span data-i18n="nav.idleGpu"></span> <span class="count" id="free-count">–</span>
+        <span data-i18n="nav.emptyGpu"></span> <span class="count" id="empty-count">–</span>
+      </button>
+      <button data-view="cluster" id="nav-share" style="cursor:default">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h10M11 8l4 4-4 4"/><path d="M20 5v14"/></svg>
+        <span data-i18n="nav.shareableGpu"></span> <span class="count" id="share-count">–</span>
+      </button>
+      <button data-view="cluster" id="nav-mine" style="cursor:default">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+        <span data-i18n="nav.mineGpu"></span> <span class="count" id="mine-count">–</span>
       </button>
     </nav>
     <div class="spacer"></div>
@@ -256,8 +285,10 @@ const I18N = {
     'nav.views': 'Views',
     'nav.cluster': 'Cluster',
     'nav.local': 'This machine',
-    'nav.status': 'Status',
-    'nav.idleGpu': 'Idle GPUs',
+    'nav.status': 'Availability',
+    'nav.emptyGpu': 'Empty',
+    'nav.shareableGpu': 'Shareable',
+    'nav.mineGpu': 'My GPUs',
     'side.route': 'Route',
     'side.forward': 'Forward',
     'side.updated': 'Updated',
@@ -288,17 +319,26 @@ const I18N = {
     'sum.nodes': '{n} nodes',
     'sum.gpus': '{n} GPUs',
     'sum.busy': '{n} busy',
-    'sum.idle': '{n} idle',
-    'sum.allBusy': 'all busy',
+    'sum.empty': '{n} empty',
+    'sum.shareable': '{n} shareable',
+    'sum.mine': '{n} mine',
+    'sum.allBusy': 'nothing free',
     'node.offline': 'Node offline',
     'node.offlineShort': 'Offline',
     'node.busyRatio': '{b}/{t} busy',
     'node.load': 'load',
     'gpu.vram': 'VRAM',
-    'gpu.idle': 'Idle',
+    'gpu.free': 'Free',
+    'gpu.usedShort': 'used {n}',
+    'gpu.empty': 'Empty',
+    'gpu.shareable': 'Shareable',
     'gpu.full': 'Full',
-    'gpu.available': '✓ Available',
+    'gpu.available': '✓ Nobody on this card',
     'gpu.occupied': 'In use',
+    'gpu.emptyHint': 'No process at all — the whole card is yours.',
+    'gpu.shareableHint': '{free} GB free at {util}% utilisation. You can share this card; leave headroom so the other jobs do not hit OOM.',
+    'gpu.occupants': 'Occupants (by VRAM)',
+    'user.me': 'ME',
     'task.resident': 'resident {d}',
     'task.stalled': 'stalled {d}',
     'local.cpu': 'CPU usage',
@@ -332,8 +372,10 @@ const I18N = {
     'nav.views': '视图',
     'nav.cluster': '集群总览',
     'nav.local': '本机资源',
-    'nav.status': '状态',
-    'nav.idleGpu': '空闲 GPU',
+    'nav.status': '可用情况',
+    'nav.emptyGpu': '无人',
+    'nav.shareableGpu': '可共享',
+    'nav.mineGpu': '我占用的',
     'side.route': '线路',
     'side.forward': '转发',
     'side.updated': '更新',
@@ -364,17 +406,26 @@ const I18N = {
     'sum.nodes': '{n} 节点',
     'sum.gpus': '{n} GPU',
     'sum.busy': '{n} 忙',
-    'sum.idle': '{n} 空闲',
-    'sum.allBusy': '全忙',
+    'sum.empty': '{n} 无人',
+    'sum.shareable': '{n} 可共享',
+    'sum.mine': '我占 {n}',
+    'sum.allBusy': '没有余量',
     'node.offline': '节点离线',
     'node.offlineShort': '离线',
     'node.busyRatio': '{b}/{t} 忙',
     'node.load': 'load',
     'gpu.vram': '显存',
-    'gpu.idle': '空闲',
+    'gpu.free': '可用',
+    'gpu.usedShort': '已用 {n}',
+    'gpu.empty': '无人',
+    'gpu.shareable': '可共享',
     'gpu.full': '满载',
-    'gpu.available': '✓ 可用',
+    'gpu.available': '✓ 无人占用',
     'gpu.occupied': '占用中',
+    'gpu.emptyHint': '完全没有进程，整张卡都是你的。',
+    'gpu.shareableHint': '剩余 {free} GB，利用率 {util}%。可以挤进来共享；但要留余量，否则别人的任务可能被你挤到 OOM。',
+    'gpu.occupants': '占用者（按显存排序）',
+    'user.me': '我',
     'task.resident': '常驻 {d}',
     'task.stalled': '空转 {d}',
     'local.cpu': 'CPU 利用率',
@@ -534,13 +585,28 @@ function nodeReason(n) {
   return n.reason || t('reason.unknown');
 }
 
+// Availability is a spectrum, not a boolean. A card someone else is on can
+// still be the best card to use if it has VRAM free and is not computing.
+function classify(g, th) {
+  const freeMB = Math.max(0, (g.memTotal || 0) - (g.memUsed || 0));
+  return {
+    freeMB,
+    empty: !!g.idle,
+    shareable: !g.idle && freeMB >= th.shareableFreeMB && g.util < th.shareableMaxUtil,
+  };
+}
+
 function updateBoard(data) {
   lastCluster = data;
   const nodeList = data.nodeList || Object.keys(data.nodes || {}).map((name) => ({ name }));
   ensureBoard(nodeList);
   $('#demo-badge').classList.toggle('hidden', !data.demo);
 
-  let totalGpu = 0, totalBusy = 0, totalFree = 0;
+  const me = data.me || '';
+  const th = (data.thresholds && data.thresholds.shareableFreeMB != null)
+    ? data.thresholds : { shareableFreeMB: 8192, shareableMaxUtil: 40 };
+
+  let totalGpu = 0, totalBusy = 0, totalEmpty = 0, totalShareable = 0, totalMine = 0;
   for (const meta of nodeList) {
     const nm = meta.name;
     const n = (data.nodes || {})[nm] || {};
@@ -561,43 +627,73 @@ function updateBoard(data) {
     ensureCards(nm, gpus.length);
     c.host.textContent = n.sys && n.sys.host ? '· ' + n.sys.host : '';
 
-    const busy = gpus.filter((g) => !g.idle).length, free = gpus.length - busy;
-    totalGpu += gpus.length; totalBusy += busy; totalFree += free;
+    // classify once, then use the same result for the header and the cards
+    const cls = gpus.map((g) => classify(g, th));
+    const mineOn = gpus.map((g) => !!(me && (g.users || []).some((u) => u.user === me)));
+
+    const busy = gpus.filter((g) => !g.idle).length;
+    const nEmpty = cls.filter((x) => x.empty).length;
+    const nShare = cls.filter((x) => x.shareable).length;
+    const nMine = mineOn.filter(Boolean).length;
+    totalGpu += gpus.length; totalBusy += busy;
+    totalEmpty += nEmpty; totalShareable += nShare; totalMine += nMine;
+
     c.sdot.className = 'sdot ' + (busy > 0 ? 'busy' : 'idle');
     const load = n.sys && n.sys.load ? n.sys.load[0] : null;
     const mem = n.sys ? `${fmtGB(n.sys.memUsedMB)}/${fmtGB(n.sys.memTotalMB)} GB` : '';
     c.stat.innerHTML =
       `<span>${t('node.busyRatio', { b: '<b>' + busy + '</b>', t: gpus.length })}</span>` +
-      (free > 0 ? `<span class="free">${t('sum.idle', { n: free })}</span>` : '') +
+      (nEmpty > 0 ? `<span class="free">${t('sum.empty', { n: nEmpty })}</span>` : '') +
+      (nShare > 0 ? `<span class="share">${t('sum.shareable', { n: nShare })}</span>` : '') +
       (load != null ? `<span>${t('node.load')} <b>${load.toFixed(0)}</b></span>` : '') +
       `<span>${mem}</span>`;
 
     for (let i = 0; i < gpus.length; i++) {
-      const g = gpus[i], card = c.cards[i];
+      const g = gpus[i], card = c.cards[i], k = cls[i];
       if (!card) continue;
-      card.el.classList.toggle('free', !!g.idle);
+      card.el.classList.toggle('free', k.empty);
+      card.el.classList.toggle('mine', mineOn[i] && !k.empty);
       card.num.textContent = g.util;
       card.num.style.color = g.idle ? 'var(--gray)' : utilColor(g.util);
       const sc = g.idle ? 'var(--gray)' : utilColor(g.util);
       card.spark.innerHTML = sparkSVG(g.hist, sc, g.util);
-      card.memKey.textContent = t('gpu.vram');
-      card.memVal.textContent = `${fmtGB(g.memUsed)} / ${fmtGB(g.memTotal)} GB`;
+
+      // Lead with free VRAM — "how much is left" is the number you act on.
+      // Used/total is still there, just demoted.
+      card.memKey.textContent = t('gpu.free');
+      card.memVal.innerHTML =
+        `<span class="big">${fmtGB(k.freeMB)}</span> GB ` +
+        `<span class="dim">· ${t('gpu.usedShort', { n: `${fmtGB(g.memUsed)}/${fmtGB(g.memTotal)}` })}</span>`;
       card.memBar.style.width = (g.memTotal ? Math.round(g.memUsed / g.memTotal * 100) : 0) + '%';
       card.memBar.style.background = g.idle ? 'var(--gray)' : 'var(--accent-2)';
 
-      if (g.idle) { card.pill.className = 'pill free'; card.pill.textContent = t('gpu.idle'); }
-      else if (g.util >= 85) { card.pill.className = 'pill hot'; card.pill.textContent = t('gpu.full'); }
-      else { card.pill.className = 'pill hidden'; }
+      if (k.empty) { card.pill.className = 'pill free'; card.pill.textContent = t('gpu.empty'); card.pill.title = t('gpu.emptyHint'); }
+      else if (g.util >= 85) { card.pill.className = 'pill hot'; card.pill.textContent = t('gpu.full'); card.pill.title = ''; }
+      else if (k.shareable) { card.pill.className = 'pill share'; card.pill.textContent = t('gpu.shareable'); card.pill.title = t('gpu.shareableHint', { free: fmtGB(k.freeMB), util: g.util }); }
+      else { card.pill.className = 'pill hidden'; card.pill.title = ''; }
 
-      if (g.idle || !g.users || !g.users.length) {
-        card.who.innerHTML = g.idle
+      const users = (g.users || []).slice();
+      if (k.empty || !users.length) {
+        card.who.innerHTML = k.empty
           ? `<span class="idle-txt">${t('gpu.available')}</span>`
           : `<span style="color:var(--text-3)">${t('gpu.occupied')}</span>`;
+        card.who.title = '';
       } else {
-        const top = g.users[0];
-        card.who.innerHTML =
-          `<span class="ava">${esc(initial(top.user))}</span><span class="uname">${esc(top.user)}</span>` +
-          (g.users.length > 1 ? `<span class="more">+${g.users.length - 1}</span>` : '');
+        // Show everyone, not just the biggest allocation. Pin myself first:
+        // being a minority VRAM holder is exactly when I most need to see that
+        // my job is running here. sort() is stable, so the rest keep VRAM order.
+        users.sort((a, b) => (a.user === me ? -1 : 0) - (b.user === me ? -1 : 0));
+        const MAX = 6;
+        card.who.innerHTML = users.slice(0, MAX).map((u) => {
+          const isMe = u.user === me;
+          return `<span class="u${isMe ? ' me' : ''}">` +
+            `<span class="ava">${esc(initial(u.user))}</span>` +
+            `<span class="uname">${esc(u.user)}</span>` +
+            (isMe ? `<span class="metag">${esc(t('user.me'))}</span>` : '') +
+            `</span>`;
+        }).join('') + (users.length > MAX ? `<span class="more">+${users.length - MAX}</span>` : '');
+        card.who.title = t('gpu.occupants') + '\n' +
+          users.map((u) => `${u.user}  ${fmtGB(u.mem)} GB`).join('\n');
       }
 
       if (!g.idle && g.top && g.top.task) {
@@ -614,11 +710,20 @@ function updateBoard(data) {
   }
 
   $('#nav-gpu').textContent = totalGpu || '–';
-  $('#free-count').textContent = totalFree;
-  $('#free-count').style.color = totalFree > 0 ? 'var(--green)' : '';
-  $('#page-meta').innerHTML =
-    `${t('sum.nodes', { n: nodeList.length })} · ${t('sum.gpus', { n: '<b>' + totalGpu + '</b>' })} · ${t('sum.busy', { n: '<b>' + totalBusy + '</b>' })}` +
-    (totalFree > 0 ? ` · <span class="free">${t('sum.idle', { n: totalFree })}</span>` : ` · ${t('sum.allBusy')}`);
+  $('#empty-count').textContent = totalEmpty;
+  $('#empty-count').style.color = totalEmpty > 0 ? 'var(--green)' : '';
+  $('#share-count').textContent = totalShareable;
+  $('#share-count').style.color = totalShareable > 0 ? '#0B7285' : '';
+  $('#mine-count').textContent = totalMine;
+  $('#mine-count').style.color = totalMine > 0 ? 'var(--accent)' : '';
+  $('#nav-mine').classList.toggle('hidden', !data.me);
+
+  const parts = [t('sum.nodes', { n: nodeList.length }), t('sum.gpus', { n: '<b>' + totalGpu + '</b>' })];
+  if (totalEmpty > 0) parts.push(`<span class="free">${t('sum.empty', { n: '<b>' + totalEmpty + '</b>' })}</span>`);
+  if (totalShareable > 0) parts.push(`<span class="share">${t('sum.shareable', { n: '<b>' + totalShareable + '</b>' })}</span>`);
+  if (totalEmpty === 0 && totalShareable === 0) parts.push(t('sum.allBusy'));
+  if (totalMine > 0) parts.push(`<span class="mine">${t('sum.mine', { n: '<b>' + totalMine + '</b>' })}</span>`);
+  $('#page-meta').innerHTML = parts.join(' · ');
 
   const rb = $('#route-badge'), rt = $('#route-text');
   const routeLabel = data.route ? (data.route.label || t('route.' + data.route.key)) : null;
@@ -734,7 +839,9 @@ function setView(v) {
   $('#board').classList.toggle('hidden', v !== 'cluster');
   $('#local').classList.toggle('hidden', v !== 'local');
   $('#page-title').textContent = v === 'cluster' ? t('title.cluster') : t('title.local');
-  document.querySelectorAll('.nav button[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v && b.id !== 'nav-free'));
+  // Only the two real view buttons carry no id; the availability counters below
+  // them are read-outs, not views, and must never take the active highlight.
+  document.querySelectorAll('.nav button[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v && !b.id));
 }
 
 document.querySelectorAll('.nav button[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));

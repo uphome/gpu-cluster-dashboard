@@ -48,8 +48,16 @@ cluster. If you can `ssh` to the cluster, you can run it.
   to the cluster goes through a relay.
 - **Zero dependencies.** One `agent.js`, one `index.html`. No `npm install`, no build
   step, no lockfile to rot.
-- **Who and what, not just a percentage.** Each card shows the occupant, the task name
-  derived from the command line, and how long it has been running.
+- **Who and what, not just a percentage.** Each card shows **every** occupant, the task
+  name derived from the command line, and how long it has been running. Your own jobs
+  are pinned to the front and highlighted — on a shared cluster you are often not the
+  largest VRAM holder on a card, and a dashboard that only names the biggest allocation
+  cannot answer "am I running here?".
+- **Availability is a spectrum, not a boolean.** A card with 25 GB free at 0%
+  utilisation is one of the best cards to use, even though someone else is on it.
+  Cards are labelled **Empty** (nobody at all), **Shareable** (room to join, tunable
+  via `shareableFreeMB` / `shareableMaxUtil`) or **Full**, and every card leads with
+  *free* VRAM rather than making you subtract used from total.
 - **Tells resident services from real jobs.** A vLLM/ComfyUI/Jupyter server marked
   `resident` is parked there indefinitely and will never free the card on its own —
   very different from a training run that will eventually finish. Waiting for the
@@ -175,12 +183,13 @@ All keys live in `config.json` (see [`config.example.json`](config.example.json)
 | `apiToken` | — | Bearer token for non-loopback API access. **Required for `role: "relay"`.** |
 | `peerName` | `""` | Display name of the other machine. Empty ⇒ the peer card is hidden. |
 | `peerApiBase` | `""` | e.g. `http://100.x.y.z:8722`. Empty ⇒ single-machine mode. |
-| `pollIntervalMs` | `5000` | Browser refresh interval. |
-| `routeRecheckMs` | `30000` | How often to re-probe which route is alive. |
+| `pollIntervalMs` | `5000` | Browser refresh interval. Routes are re-probed by the supervisor every 15 s. |
 | `sshConnectTimeout` | `10` | Seconds, passed to `ssh -o ConnectTimeout`. |
 | `bannerTimeoutMs` | `4000` | How long to wait for the `SSH-2.0-…` banner when probing a route. |
-| `sshUser` | — | Username used for the jump-host → node hops. |
+| `sshUser` | — | Username used for the jump-host → node hops. Doubles as **"who am I"**: occupants matching it are pinned to the front of the card and highlighted. |
 | `nodePort` | `22` | SSH port on the GPU nodes. |
+| `shareableFreeMB` | `8192` | A card is labelled **Shareable** when at least this much VRAM is free… |
+| `shareableMaxUtil` | `40` | …*and* its utilisation is below this percentage. |
 | `forward.listenPort` | `8822` | Relay only: local port to listen on. |
 | `forward.target` / `.targetPort` | — | Relay only: where the port proxy forwards to. |
 | `routes.direct` / `routes.relay` | — | `{ probeHost, probePort, jump, label? }`. `jump` is an **ssh alias**. `label` is optional — omit it and the UI uses its own translated name. |
