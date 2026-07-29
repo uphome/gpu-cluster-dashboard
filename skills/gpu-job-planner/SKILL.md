@@ -2,7 +2,7 @@
 name: gpu-job-planner
 description: Plan and launch GPU jobs on a shared multi-node cluster so they actually fill the cards they are given. Reads live availability (a gpu-cluster-dashboard API, or ssh + nvidia-smi), picks cards by free VRAM rather than by "is anyone on it", sizes batch and precision to the memory actually allocated, launches single- or multi-GPU correctly, and verifies after launch that utilisation really rose. Use when about to run training, fine-tuning, evaluation or inference on a remote GPU cluster; when deciding which GPU to use; when a job holds VRAM at low utilisation; or when a card looks busy but the work is not progressing.
 license: MIT
-compatibility: Requires python3 and ssh access to the cluster. Uses a running gpu-cluster-dashboard API when available, otherwise falls back to ssh + nvidia-smi.
+compatibility: Requires python3 and ssh access to the cluster. Uses a gpu-cluster-dashboard API when one is reachable ($GPU_DASHBOARD_API, default http://localhost:8722/api/cluster), otherwise falls back to ssh + nvidia-smi against the nodes in --ssh, $GPU_NODES, or ~/.config/gpu-job-planner/nodes.
 metadata:
   version: "1.0"
 ---
@@ -162,9 +162,21 @@ On a shared cluster the cost of a mistake lands on somebody else, hours later.
 
 ## When there is no dashboard
 
-Everything works with `--ssh node1,node2,node3`. The only loss is occupant
-identity: `nvidia-smi` reports PIDs, and PIDs from processes inside containers
-cannot be resolved to users from the host, so occupants show as unknown.
+Everything still works. Tell the scripts which nodes exist, once, any of these
+ways (checked in this order):
+
+```bash
+python scripts/gpu_pick.py --need-gb 20 --ssh node1,node2,node3   # per call
+export GPU_NODES=node1,node2,node3                                # per shell
+echo -e "node1\nnode2\nnode3" > ~/.config/gpu-job-planner/nodes   # permanent
+```
+
+A dashboard somewhere other than localhost works too:
+`export GPU_DASHBOARD_API=http://mnode:8722/api/cluster`.
+
+The only loss without a dashboard is occupant identity: `nvidia-smi` reports
+PIDs, and PIDs from processes inside containers cannot be resolved to users
+from the host, so occupants show as unknown.
 
 Availability, free VRAM and utilisation are all still accurate — those come from
 the driver, not from `/proc`.

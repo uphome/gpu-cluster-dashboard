@@ -262,6 +262,12 @@ python skills/gpu-job-planner/scripts/gpu_verify.py --node node3 --gpus 0,2,3,6
 
 给 Claude Code 安装：把这个目录拷进 `~/.claude/skills/` 即可。
 
+这个 skill 并不依赖本面板——设好 `$GPU_NODES`（或
+`~/.config/gpu-job-planner/nodes`）后，它靠 `ssh` + `nvidia-smi` 就能在任何集群
+上工作。它同时以独立仓库发布在
+[zj-yzj/gpu-job-planner](https://github.com/zj-yzj/gpu-job-planner)，那边的
+`scripts/` 和 `references/` 与本目录保持逐字节一致。
+
 ## API
 
 | 接口 | 方法 | 返回 |

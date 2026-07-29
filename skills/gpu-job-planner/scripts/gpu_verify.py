@@ -21,12 +21,13 @@ Examples
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
 import urllib.request
 
-DEFAULT_API = "http://localhost:8722/api/cluster"
+DEFAULT_API = os.environ.get("GPU_DASHBOARD_API", "http://localhost:8722/api/cluster")
 
 
 def read_api(api, node, want, timeout=6):
@@ -131,7 +132,8 @@ def main():
                     help="mean utilisation considered healthy (default 30)")
     ap.add_argument("--seconds", type=int, default=90,
                     help="sampling window for the ssh fallback (default 90)")
-    ap.add_argument("--api", default=DEFAULT_API)
+    ap.add_argument("--api", default=DEFAULT_API,
+                    help="dashboard API URL (or set $GPU_DASHBOARD_API)")
     args = ap.parse_args()
 
     want = set()

@@ -27,12 +27,18 @@ Examples
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import urllib.error
 import urllib.request
 
-DEFAULT_API = "http://localhost:8722/api/cluster"
+# Both transports are configurable, so this works on a cluster it was not
+# written for: point GPU_DASHBOARD_API at a dashboard, and/or list the nodes in
+# GPU_NODES or ~/.config/gpu-job-planner/nodes for the plain-ssh path.
+DEFAULT_API = os.environ.get("GPU_DASHBOARD_API", "http://localhost:8722/api/cluster")
+NODES_ENV = "GPU_NODES"
+NODES_FILE = os.path.expanduser("~/.config/gpu-job-planner/nodes")
 
 # Never plan to consume every last byte of a shared card. The other tenants'
 # allocators grow on demand (PyTorch's caching allocator especially), so a card
@@ -43,6 +49,15 @@ DEFAULT_RESERVE_GB = 4.0
 
 class Unavailable(Exception):
     """Cluster state could not be determined. Never guess past this."""
+
+
+def known_nodes(flag):
+    """Nodes for the ssh path: --ssh flag first, then $GPU_NODES, then the file."""
+    raw = flag or os.environ.get(NODES_ENV, "")
+    if not raw and os.path.isfile(NODES_FILE):
+        with open(NODES_FILE) as f:
+            raw = ",".join(l.strip() for l in f if l.strip() and not l.startswith("#"))
+    return [n.strip() for n in raw.split(",") if n.strip()]
 
 
 # --------------------------------------------------------------------- input --
@@ -197,8 +212,11 @@ def main():
                     help="headroom left for existing tenants (default %.0f)" % DEFAULT_RESERVE_GB)
     ap.add_argument("--max-util", type=int, default=60,
                     help="skip cards already busier than this %% (default 60)")
-    ap.add_argument("--api", default=DEFAULT_API, help="dashboard API URL")
-    ap.add_argument("--ssh", default="", help="comma-separated nodes for the ssh fallback")
+    ap.add_argument("--api", default=DEFAULT_API,
+                    help="dashboard API URL (or set $GPU_DASHBOARD_API)")
+    ap.add_argument("--ssh", default="",
+                    help="comma-separated nodes for the ssh fallback "
+                         "(or set $%s, or write %s)" % (NODES_ENV, NODES_FILE))
     ap.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     args = ap.parse_args()
 
@@ -210,11 +228,13 @@ def main():
             cards, me = from_dashboard(args.api)
             source = "dashboard %s" % args.api
         except Unavailable as first:
-            if not args.ssh:
+            nodes = known_nodes(args.ssh)
+            if not nodes:
                 raise Unavailable(
-                    "%s\nNo --ssh fallback given. Start the dashboard, or re-run with "
-                    "--ssh node1,node2,..." % first)
-            cards, me = from_ssh([n.strip() for n in args.ssh.split(",") if n.strip()])
+                    "%s\nNo nodes known for the ssh fallback either. Pass --ssh "
+                    "node1,node2,..., set $%s, or list one node per line in %s."
+                    % (first, NODES_ENV, NODES_FILE))
+            cards, me = from_ssh(nodes)
             source = "ssh + nvidia-smi"
     except Unavailable as e:
         print("CANNOT DETERMINE GPU AVAILABILITY\n  %s" % e, file=sys.stderr)
