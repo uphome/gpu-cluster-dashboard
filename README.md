@@ -262,8 +262,9 @@ coding agents (Claude Code and compatible tools):
 
 - reads live state from this dashboard's `/api/cluster`, falling back to
   `ssh` + `nvidia-smi` when the dashboard is not running
-- picks cards by **free VRAM**, not by "is anybody on it", and keeps multi-GPU
-  picks on one node with devices in ascending order
+- picks the fastest usable silicon first (an A100 holding a quiet co-tenant
+  beats an empty V100), then ranks by **free VRAM** — not by "is anybody on
+  it" — and keeps multi-GPU picks on one node with devices in ascending order
 - sizes batch/precision to the memory actually allocated, targeting ~75% of it
 - **verifies after launch** that utilisation really rose, and diagnoses it when
   it did not

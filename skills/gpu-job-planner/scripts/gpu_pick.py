@@ -46,6 +46,28 @@ NODES_FILE = os.path.expanduser("~/.config/gpu-job-planner/nodes")
 # lands on THEM, hours into their run, not on you.
 DEFAULT_RESERVE_GB = 4.0
 
+# Rough relative training-throughput classes; higher is faster silicon. Only
+# the ORDER matters, so precision is beside the point -- what matters is that
+# an A100 holding a quiet co-tenant outranks a completely empty V100, because
+# the same job finishes 2-3x sooner on it. First matching substring wins.
+PERF = (
+    ("B200", 10), ("B100", 10),
+    ("H200", 9), ("H100", 9), ("H800", 9),
+    ("A100", 7), ("A800", 7),
+    ("L40", 6), ("4090", 6),
+    ("A40", 5), ("A30", 5), ("A6000", 5), ("3090", 5),
+    ("V100", 4),
+    ("T4", 2), ("P100", 2),
+)
+
+
+def perf_class(model):
+    m = (model or "").upper().replace(" ", "")
+    for pat, cls in PERF:
+        if pat in m:
+            return cls
+    return 3  # unknown silicon: below V100, above the truly old cards
+
 
 class Unavailable(Exception):
     """Cluster state could not be determined. Never guess past this."""
@@ -104,7 +126,7 @@ def from_dashboard(api, timeout=6):
 
 def from_ssh(nodes, timeout=40):
     """Fall back to ssh + nvidia-smi. No occupant info is available this way."""
-    query = ("nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total "
+    query = ("nvidia-smi --query-gpu=index,name,utilization.gpu,memory.used,memory.total "
              "--format=csv,noheader,nounits")
     cards, errors = [], []
     for node in nodes:
@@ -121,15 +143,15 @@ def from_ssh(nodes, timeout=40):
             continue
         for line in out.stdout.splitlines():
             parts = [p.strip() for p in line.split(",")]
-            if len(parts) < 4:
+            if len(parts) < 5:
                 continue
             try:
-                idx, util, used, total = (int(parts[0]), int(parts[1]),
-                                          int(parts[2]), int(parts[3]))
+                idx, util, used, total = (int(parts[0]), int(parts[2]),
+                                          int(parts[3]), int(parts[4]))
             except ValueError:
                 continue
             cards.append({
-                "node": node, "index": idx, "model": "",
+                "node": node, "index": idx, "model": parts[1],
                 "free_mb": max(0, total - used), "total_mb": total, "util": util,
                 "occupants": None,  # unknown over this path
                 "stalled": False,
@@ -145,14 +167,18 @@ def usable(card, need_mb, reserve_mb, max_util):
 
 
 def rank_key(card):
-    """Best first. Empty cards win, then quiet ones, then roomy ones.
+    """Best first: faster silicon, then empty, then quiet, then roomy.
+
+    Silicon class deliberately dominates emptiness: an A100 sharing with a
+    quiet tenant trains a typical job 2-3x faster than an empty V100, and
+    time-slicing against a near-idle co-tenant costs far less than that.
 
     Utilisation is bucketed rather than compared exactly: it is an instantaneous
     sample, so treating 31% as meaningfully worse than 29% is false precision.
     """
     empty = 0 if not card["occupants"] else 1
     util_bucket = card["util"] // 20
-    return (empty, util_bucket, -card["free_mb"])
+    return (-perf_class(card["model"]), empty, util_bucket, -card["free_mb"])
 
 
 def pick(cards, need_mb, count, reserve_mb, max_util):
@@ -173,7 +199,8 @@ def pick(cards, need_mb, count, reserve_mb, max_util):
         chosen = sorted(group, key=rank_key)[:count]
         # score a node by its worst card: a DDP group runs at the speed of its
         # slowest rank, and OOMs on its tightest card
-        score = (min(0 if not c["occupants"] else 1 for c in chosen),
+        score = (-min(perf_class(c["model"]) for c in chosen),
+                 min(0 if not c["occupants"] else 1 for c in chosen),
                  max(c["util"] for c in chosen),
                  -min(c["free_mb"] for c in chosen))
         if best is None or score < best[0]:

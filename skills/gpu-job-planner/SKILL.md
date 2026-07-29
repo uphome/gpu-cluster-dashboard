@@ -4,7 +4,7 @@ description: Plan and launch GPU jobs on a shared multi-node cluster so they act
 license: MIT
 compatibility: Requires python3 and ssh access to the cluster. Uses a gpu-cluster-dashboard API when one is reachable ($GPU_DASHBOARD_API, default http://localhost:8722/api/cluster), otherwise falls back to ssh + nvidia-smi against the nodes in --ssh, $GPU_NODES, or ~/.config/gpu-job-planner/nodes.
 metadata:
-  version: "1.0"
+  version: "1.1"
 ---
 
 # Planning GPU jobs on a shared cluster
@@ -62,9 +62,11 @@ python scripts/gpu_pick.py --need-gb 30 --gpus 4   # four cards, same node
 python scripts/gpu_pick.py --need-gb 20 --ssh node1,node2,node3   # no dashboard
 ```
 
-It prefers empty cards, then quiet ones, then roomy ones; keeps multi-GPU picks
-on a single node; emits devices in ascending order; and refuses to plan into the
-reserve it keeps for existing tenants.
+It prefers faster silicon first (an A100 holding a quiet co-tenant outranks a
+completely empty V100 — the same job finishes 2-3x sooner), then empty cards,
+then quiet ones, then roomy ones; keeps multi-GPU picks on a single node; emits
+devices in ascending order; and refuses to plan into the reserve it keeps for
+existing tenants.
 
 **A card with other people on it is often the right answer.** "Occupied" and
 "unusable" are different: a card holding 6 GB at 0% utilisation has both the
@@ -153,8 +155,11 @@ On a shared cluster the cost of a mistake lands on somebody else, hours later.
   torch.cuda.set_per_process_memory_fraction(0.6)
   ```
 
-- **Prefer an empty card when one exists**, even if a shared card ranks higher on
-  raw free memory. Two jobs on one card time-slice; both run slower.
+- **Prefer an empty card when one exists within the same silicon class**, even
+  if a shared card ranks higher on raw free memory. Two jobs on one card
+  time-slice; both run slower. Across classes the trade flips: time-slicing
+  against a near-idle tenant on an A100 costs far less than the 2-3x you lose
+  by taking an empty V100 instead.
 - **Release when done.** A finished-but-not-exited process still holds its VRAM.
 - **A `stalled` co-tenant is not an invitation.** A card pinned at 0% while
   holding memory is usually a hung job, and it may still wake up. Prefer another
