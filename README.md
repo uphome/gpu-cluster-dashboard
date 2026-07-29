@@ -249,6 +249,37 @@ CPU/memory in the *This machine* view.
 > node agent.js config.relay.json --forward off
 > ```
 
+## Companion skill: `gpu-job-planner`
+
+Seeing that a card is free is half the problem. The other half is that jobs get
+launched onto it without being sized for it — a 40 GB card holding a 7 GB job at
+4% utilisation is *worse* than a busy one, because it is unavailable to everyone
+else and doing almost nothing.
+
+[`skills/gpu-job-planner/`](skills/gpu-job-planner/) is an
+[Agent Skill](https://agentskills.io/specification) that closes that loop for
+coding agents (Claude Code and compatible tools):
+
+- reads live state from this dashboard's `/api/cluster`, falling back to
+  `ssh` + `nvidia-smi` when the dashboard is not running
+- picks cards by **free VRAM**, not by "is anybody on it", and keeps multi-GPU
+  picks on one node with devices in ascending order
+- sizes batch/precision to the memory actually allocated, targeting ~75% of it
+- **verifies after launch** that utilisation really rose, and diagnoses it when
+  it did not
+- stops rather than guessing: if availability cannot be read, or nothing fits,
+  it exits non-zero and the agent is instructed to report the task as blocked
+  instead of inventing results
+
+The two scripts are useful on their own, no agent required:
+
+```bash
+python skills/gpu-job-planner/scripts/gpu_pick.py --need-gb 30 --gpus 4
+python skills/gpu-job-planner/scripts/gpu_verify.py --node node3 --gpus 0,2,3,6
+```
+
+To install it for Claude Code, copy the directory into `~/.claude/skills/`.
+
 ## API
 
 | Endpoint | Method | Returns |

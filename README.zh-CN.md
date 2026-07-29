@@ -235,6 +235,33 @@ CPU / 内存。
 > node agent.js config.relay.json --forward off
 > ```
 
+## 配套 skill：`gpu-job-planner`
+
+看见有卡空着只解决了一半问题。另一半是任务被扔上去时**没有按这张卡的容量去调**
+——一张 40GB 的卡上跑着占 7GB、利用率 4% 的任务，比它满载还糟：别人用不了，而它
+自己几乎什么也没干。
+
+[`skills/gpu-job-planner/`](skills/gpu-job-planner/) 是一个
+[Agent Skill](https://agentskills.io/specification)，给编码智能体（Claude Code
+及兼容工具）用来闭合这个环：
+
+- 从本面板的 `/api/cluster` 读实时状态，面板没开就退回 `ssh` + `nvidia-smi`
+- 按**剩余显存**选卡，而不是按「上面有没有人」；多卡选择限定在同一节点，
+  且设备号按升序给出
+- 按实际拿到的显存反推 batch size / 精度，目标吃掉其中约 75%
+- **启动后回查**利用率是否真的上去了，没上去就给出诊断清单
+- 拿不准就停：读不到可用情况、或没有位置放得下时，脚本以非零退出码结束，
+  并明确要求智能体报告「任务被阻塞」，而**不是编造实验结果**
+
+两个脚本单独用也可以，不需要智能体：
+
+```bash
+python skills/gpu-job-planner/scripts/gpu_pick.py --need-gb 30 --gpus 4
+python skills/gpu-job-planner/scripts/gpu_verify.py --node node3 --gpus 0,2,3,6
+```
+
+给 Claude Code 安装：把这个目录拷进 `~/.claude/skills/` 即可。
+
 ## API
 
 | 接口 | 方法 | 返回 |
