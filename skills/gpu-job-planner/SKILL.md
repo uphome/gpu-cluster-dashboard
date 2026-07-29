@@ -172,7 +172,7 @@ echo -e "node1\nnode2\nnode3" > ~/.config/gpu-job-planner/nodes   # permanent
 ```
 
 A dashboard somewhere other than localhost works too:
-`export GPU_DASHBOARD_API=http://mnode:8722/api/cluster`.
+`export GPU_DASHBOARD_API=http://head-node:8722/api/cluster`.
 
 The only loss without a dashboard is occupant identity: `nvidia-smi` reports
 PIDs, and PIDs from processes inside containers cannot be resolved to users
