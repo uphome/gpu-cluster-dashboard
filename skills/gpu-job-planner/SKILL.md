@@ -1,10 +1,10 @@
 ---
 name: gpu-job-planner
-description: Plan and launch GPU jobs on a shared multi-node cluster so they actually fill the cards they are given. Reads live availability (a gpu-cluster-dashboard API, or ssh + nvidia-smi), picks cards by free VRAM rather than by "is anyone on it", sizes batch and precision to the memory actually allocated, launches single- or multi-GPU correctly, and verifies after launch that utilisation really rose. Use when about to run training, fine-tuning, evaluation or inference on a remote GPU cluster; when deciding which GPU to use; when a job holds VRAM at low utilisation; or when a card looks busy but the work is not progressing.
+description: Plan and launch GPU jobs on a shared multi-node cluster so they actually fill the cards they are given. Reads live availability (a gpu-cluster-dashboard API, or ssh + nvidia-smi), picks cards by free VRAM rather than by "is anyone on it", sizes batch and precision to the memory actually allocated, launches single- or multi-GPU correctly, and verifies after launch that utilisation really rose. Presents ranked candidate placements so the user can choose -- reserved capacity is a social convention the cluster state cannot show. Use when about to run training, fine-tuning, evaluation or inference on a remote GPU cluster; when deciding which GPU to use; when a job holds VRAM at low utilisation; or when a card looks busy but the work is not progressing.
 license: MIT
 compatibility: Requires python3 and ssh access to the cluster. Uses a gpu-cluster-dashboard API when one is reachable ($GPU_DASHBOARD_API, default http://localhost:8722/api/cluster), otherwise falls back to ssh + nvidia-smi against the nodes in --ssh, $GPU_NODES, or ~/.config/gpu-job-planner/nodes.
 metadata:
-  version: "1.1"
+  version: "2.0"
 ---
 
 # Planning GPU jobs on a shared cluster
@@ -28,6 +28,11 @@ The second one is quiet and therefore common. A job that *runs* is not a job tha
   fabricate, estimate, or "illustrate" experiment results you did not produce.
 - **If no placement fits, STOP.** Exit 2. Do not fall back to an arbitrary card.
   Report what is available and let the user decide to wait or shrink the job.
+- **The user picks the card; the script only ranks.** Reserved capacity ("the
+  A100s are promised to a labmate tonight") is a social convention no cluster
+  state can show. Present the candidates with their trade-offs and let the
+  user choose; take #1 without asking only when the user has already told you
+  to just pick.
 - **Never report a job as running until `scripts/gpu_verify.py` has confirmed it.**
   "Launched" and "training" are different claims.
 - **Leave headroom on shared cards.** See [Sharing etiquette](#sharing-etiquette).
@@ -54,19 +59,30 @@ Details, including how activations scale and how to pick a batch size:
 If you genuinely cannot estimate, measure: run one step at batch size 1, read
 `torch.cuda.max_memory_allocated()`, then plan from that.
 
-### 2. Pick a placement from live state
+Or let the picker do this arithmetic for you: `--params 7B --task lora`
+applies the table above (with a safety margin) and goes straight to the
+candidate list. The estimate is still an estimate -- confirm with
+`torch.cuda.max_memory_allocated()` once the job runs.
+
+### 2. Get ranked candidates from live state
 
 ```bash
 python scripts/gpu_pick.py --need-gb 20            # one card
+python scripts/gpu_pick.py --params 7B --task lora # estimate the need for me
 python scripts/gpu_pick.py --need-gb 30 --gpus 4   # four cards, same node
 python scripts/gpu_pick.py --need-gb 20 --ssh node1,node2,node3   # no dashboard
 ```
 
-It prefers faster silicon first (an A100 holding a quiet co-tenant outranks a
-completely empty V100 — the same job finishes 2-3x sooner), then empty cards,
-then quiet ones, then roomy ones; keeps multi-GPU picks on a single node; emits
-devices in ascending order; and refuses to plan into the reserve it keeps for
-existing tenants.
+It prints the top candidates (default 5, `--top N`), ranked: faster silicon
+first (an A100 holding a quiet co-tenant outranks a completely empty V100 --
+the same job finishes 2-3x sooner), then empty cards, then quiet ones, then
+roomy ones; multi-GPU picks stay on a single node; devices come out in
+ascending order; and it never plans into the reserve it keeps for existing
+tenants. #1 is marked RECOMMENDED, with each candidate's own VRAM budget.
+
+**Present the candidates to the user and let them choose.** The user may know
+things the cluster cannot show -- a card promised to someone tonight, a job
+about to start. Only take #1 silently when the user has already said to.
 
 **A card with other people on it is often the right answer.** "Occupied" and
 "unusable" are different: a card holding 6 GB at 0% utilisation has both the
@@ -77,7 +93,7 @@ Read the exit code:
 
 | Code | Meaning | What to do |
 |---|---|---|
-| 0 | placement found | continue to step 3 |
+| 0 | candidates found | continue to step 3 |
 | 2 | cluster readable, nothing fits | STOP, report options |
 | 3 | cluster state unknown | STOP, report blocked |
 
@@ -85,7 +101,8 @@ Read the exit code:
 
 This is the step that is usually skipped, and it is the whole point.
 
-`gpu_pick.py` prints a **budget** — the VRAM you may use on the tightest card.
+`gpu_pick.py` prints a **budget** per candidate — the VRAM you may use on the
+tightest card of the one the user chose.
 Tune the job so peak memory lands at roughly **75% of that budget**:
 
 - raise batch size (activations scale close to linearly with it)
@@ -188,7 +205,7 @@ the driver, not from `/proc`.
 
 ## Files
 
-- `scripts/gpu_pick.py` — read live state, rank cards, emit a placement
+- `scripts/gpu_pick.py` — read live state, rank cards, emit ranked candidate placements
 - `scripts/gpu_verify.py` — confirm a launched job is using its cards
 - `references/sizing.md` — VRAM arithmetic, batch-size tuning, LoRA/ZeRO choices
 - `references/low-utilization.md` — why a job holds memory but does no work

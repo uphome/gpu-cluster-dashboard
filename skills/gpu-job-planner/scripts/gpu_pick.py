@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Pick which GPU(s) to run a job on, from live cluster state.
+"""Rank candidate GPU placements for a job, from live cluster state.
 
 Reads availability from a running gpu-cluster-dashboard API when there is one
 (it already knows every node, every card, free VRAM, utilisation and who is on
 it), and falls back to ssh + nvidia-smi when there is not.
 
 Exit codes are the point of this script:
-    0  a placement was found and printed
+    0  candidate placements were found and printed (#1 is the recommendation)
     2  the cluster was readable, but nothing fits the request
     3  availability could not be determined at all
 
@@ -23,11 +23,15 @@ Examples
 
     # no dashboard running: read the nodes directly
     python gpu_pick.py --need-gb 20 --ssh node1,node2,node3
+
+    # estimate the need instead of hand-computing it
+    python gpu_pick.py --params 7B --task lora
 """
 
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -67,6 +71,33 @@ def perf_class(model):
         if pat in m:
             return cls
     return 3  # unknown silicon: below V100, above the truly old cards
+
+
+# GB per billion parameters, by job type. Deliberately the loose arithmetic
+# from references/sizing.md (1e9 params x 1 byte == 1 GB): the 75%-of-budget
+# rule and a measured step correct the number later, so more digits here
+# would be false precision. Margins cover batch=1 activations / adapters /
+# KV cache respectively.
+ESTIMATE_GB_PER_B = {
+    "full":  16 * 1.15,
+    "lora":  2 * 1.2,
+    "qlora": 0.7,
+    "infer": 2 * 1.2,
+}
+
+
+def parse_params(text):
+    """'7B' -> 7.0, '700M' -> 0.7. The suffix is mandatory: a bare number
+    would silently mean different things to different people."""
+    m = re.fullmatch(r"\s*(\d*\.?\d+)\s*([MmBb])\s*", text or "")
+    if not m:
+        raise ValueError("--params needs a number with an M or B suffix, "
+                         "e.g. 700M or 7B")
+    return float(m.group(1)) / (1.0 if m.group(2) in "Bb" else 1e3)
+
+
+def estimate_need_gb(params_b, task):
+    return params_b * ESTIMATE_GB_PER_B[task]
 
 
 class Unavailable(Exception):
@@ -181,18 +212,23 @@ def rank_key(card):
     return (-perf_class(card["model"]), empty, util_bucket, -card["free_mb"])
 
 
-def pick(cards, need_mb, count, reserve_mb, max_util):
-    """Choose `count` cards. Multi-GPU picks are constrained to one node."""
+def pick(cards, need_mb, count, reserve_mb, max_util, top=1):
+    """Rank candidate placements, best first; return up to `top` of them.
+
+    Each placement is a list of `count` cards on one node, devices in
+    ascending physical order. #1 is always the placement the old
+    single-answer picker chose -- the ranking rules are unchanged, only the
+    display cut-off moved. Returns (placements, usable_cards).
+    """
     ok = [c for c in cards if usable(c, need_mb, reserve_mb, max_util)]
-    if not ok:
-        return None, ok
     if count == 1:
-        return [sorted(ok, key=rank_key)[0]], ok
+        ranked = sorted(ok, key=rank_key)
+        return [[c] for c in ranked[:top]], ok
 
     by_node = {}
     for c in ok:
         by_node.setdefault(c["node"], []).append(c)
-    best = None
+    groups = []
     for group in by_node.values():
         if len(group) < count:
             continue
@@ -203,15 +239,13 @@ def pick(cards, need_mb, count, reserve_mb, max_util):
                  min(0 if not c["occupants"] else 1 for c in chosen),
                  max(c["util"] for c in chosen),
                  -min(c["free_mb"] for c in chosen))
-        if best is None or score < best[0]:
-            best = (score, chosen)
-    if not best:
-        return None, ok
+        groups.append((score, chosen))
+    groups.sort(key=lambda g: g[0])
     # Emit devices in ascending physical order. CUDA_VISIBLE_DEVICES order maps
     # logical ranks onto physical cards, so a scrambled list makes rank 0 land
     # on an arbitrary GPU -- confusing in logs, and on NVLink/NVSwitch machines
     # it can pair neighbouring ranks across a slower link.
-    return sorted(best[1], key=lambda c: c["index"]), ok
+    return [sorted(g[1], key=lambda c: c["index"]) for g in groups[:top]], ok
 
 
 # ------------------------------------------------------------------- output --
@@ -231,9 +265,14 @@ def describe(card, me):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Pick GPUs for a job from live cluster state.")
-    ap.add_argument("--need-gb", type=float, required=True,
+    ap = argparse.ArgumentParser(description="Rank candidate GPU placements for a job from live cluster state.")
+    ap.add_argument("--need-gb", type=float, default=None,
                     help="VRAM this job needs PER PROCESS, in GB")
+    ap.add_argument("--params", default=None,
+                    help="model size, e.g. 700M or 7B -- estimates --need-gb "
+                         "for you (requires --task)")
+    ap.add_argument("--task", choices=sorted(ESTIMATE_GB_PER_B),
+                    help="job type for the --params estimate")
     ap.add_argument("--gpus", type=int, default=1, help="how many cards (default 1)")
     ap.add_argument("--reserve-gb", type=float, default=DEFAULT_RESERVE_GB,
                     help="headroom left for existing tenants (default %.0f)" % DEFAULT_RESERVE_GB)
@@ -245,9 +284,39 @@ def main():
                     help="comma-separated nodes for the ssh fallback "
                          "(or set $%s, or write %s)" % (NODES_ENV, NODES_FILE))
     ap.add_argument("--json", action="store_true", help="emit machine-readable JSON")
+    ap.add_argument("--top", type=int, default=5,
+                    help="how many candidate placements to list (default 5)")
     args = ap.parse_args()
 
-    need_mb = int(args.need_gb * 1024)
+    if (args.need_gb is None) == (args.params is None):
+        ap.error("give exactly one of --need-gb or --params")
+    if args.task and args.params is None:
+        ap.error("--task only makes sense together with --params")
+    if args.params is not None and not args.task:
+        ap.error("--params requires --task (%s)" % ", ".join(sorted(ESTIMATE_GB_PER_B)))
+    if args.top < 1:
+        ap.error("--top must be at least 1")
+    if args.gpus < 1:
+        ap.error("--gpus must be at least 1")
+
+    estimate = None
+    if args.params is not None:
+        try:
+            params_b = parse_params(args.params)
+        except ValueError as e:
+            ap.error(str(e))
+        need_gb = estimate_need_gb(params_b, args.task)
+        estimate = {"params_b": params_b, "task": args.task,
+                    "need_gb": round(need_gb, 1),
+                    "formula": "%.3g B-params x %.3g GB/B (%s)"
+                               % (params_b, ESTIMATE_GB_PER_B[args.task], args.task)}
+    else:
+        need_gb = args.need_gb
+
+    if need_gb <= 0:
+        ap.error("--need-gb (or the --params estimate) must be positive")
+
+    need_mb = int(need_gb * 1024)
     reserve_mb = int(args.reserve_gb * 1024)
 
     try:
@@ -269,21 +338,35 @@ def main():
               "produced. Tell the user the job is blocked and why.", file=sys.stderr)
         return 3
 
-    chosen, candidates = pick(cards, need_mb, args.gpus, reserve_mb, args.max_util)
+    placements, candidates = pick(cards, need_mb, args.gpus, reserve_mb,
+                                  args.max_util, args.top)
 
     if args.json:
         print(json.dumps({
             "source": source, "me": me,
-            "request": {"need_gb": args.need_gb, "gpus": args.gpus,
-                        "reserve_gb": args.reserve_gb, "max_util": args.max_util},
-            "chosen": chosen, "candidates": candidates, "all": cards,
+            "request": {"need_gb": round(need_gb, 1) if estimate else args.need_gb, "gpus": args.gpus,
+                        "reserve_gb": args.reserve_gb, "max_util": args.max_util,
+                        "top": args.top},
+            "estimate": estimate,
+            "chosen": placements[0] if placements else None,
+            "top": [{"cards": p,
+                     "budget_gb": round(min(c["free_mb"] for c in p) / 1024.0
+                                        - args.reserve_gb, 1)}
+                    for p in placements],
+            "candidates": candidates, "all": cards,
         }, indent=2))
-        return 0 if chosen else 2
+        return 0 if placements else 2
 
     print("source: %s   (%d cards seen)" % (source, len(cards)))
-    if not chosen:
+    if estimate:
+        print("estimate: %s %s ~= %.1f GB per process   (%s)"
+              % (args.params.strip(), args.task, need_gb, estimate["formula"]))
+        print("          confirm with torch.cuda.max_memory_allocated() "
+              "after a few steps")
+
+    if not placements:
         print("\nNO PLACEMENT FOUND for %d x %.1f GB (+%.1f GB reserved, util < %d%%)"
-              % (args.gpus, args.need_gb, args.reserve_gb, args.max_util))
+              % (args.gpus, need_gb, args.reserve_gb, args.max_util))
         print("\nBest cards currently available:")
         for c in sorted(cards, key=rank_key)[:6]:
             print(describe(c, me))
@@ -292,23 +375,35 @@ def main():
               "card someone is already saturating.")
         return 2
 
-    node = chosen[0]["node"]
-    devs = ",".join(str(c["index"]) for c in chosen)
-    tightest = min(c["free_mb"] for c in chosen) / 1024
+    # The script ranks; the user disposes. Reserved capacity ("the A100s are
+    # promised to someone tonight") is a social convention no cluster state can
+    # show, so every viable option is listed rather than only the winner.
+    best_class = min(perf_class(c["model"]) for c in placements[0])
+    print("\nCANDIDATES   (need %.1f GB per process, +%.1f GB reserved, util < %d%%)"
+          % (need_gb, args.reserve_gb, args.max_util))
+    for i, p in enumerate(placements, 1):
+        budget = min(c["free_mb"] for c in p) / 1024.0 - args.reserve_gb
+        print("\n  #%d%s" % (i, "  RECOMMENDED" if i == 1 else ""))
+        for c in p:
+            print("  " + describe(c, me))
+        notes = ["budget %.1f GB (%.1fx the need)" % (budget, budget / need_gb)]
+        notes.append("room to raise batch/seq toward 75%" if budget / need_gb >= 2
+                     else "size to ~75% of it")
+        if min(perf_class(c["model"]) for c in p) < best_class:
+            notes.append("slower silicon class than #1")
+        print("     " + "; ".join(notes))
 
-    print("\nPLACEMENT")
-    for c in chosen:
-        print(describe(c, me))
-    print("\n  node            %s" % node)
-    print("  CUDA_VISIBLE_DEVICES=%s" % devs)
-    print("  budget          %.1f GB per process (tightest card has %.1f GB free, "
-          "%.1f GB reserved for others)" % (tightest - args.reserve_gb, tightest, args.reserve_gb))
+    first = placements[0]
+    node = first[0]["node"]
+    devs = ",".join(str(c["index"]) for c in first)
+    print("\n  launch template -- candidate #1; swap node and devices if the "
+          "user picks another:")
     if args.gpus > 1:
-        print("\n  ssh %s 'cd <workdir> && CUDA_VISIBLE_DEVICES=%s nohup torchrun "
+        print("  ssh %s 'cd <workdir> && CUDA_VISIBLE_DEVICES=%s nohup torchrun "
               "--standalone --nproc_per_node %d train.py ... > train.log 2>&1 &'"
               % (node, devs, args.gpus))
     else:
-        print("\n  ssh %s 'cd <workdir> && CUDA_VISIBLE_DEVICES=%s nohup python "
+        print("  ssh %s 'cd <workdir> && CUDA_VISIBLE_DEVICES=%s nohup python "
               "train.py ... > train.log 2>&1 &'" % (node, devs))
     print("\nAfter launching, verify it is actually using the card:")
     print("  python gpu_verify.py --node %s --gpus %s" % (node, devs))
